@@ -12,6 +12,7 @@ service cloud.firestore {
       }
 
       allow read: if estProprietaire();
+      allow delete: if estProprietaire();
       allow create: if estProprietaire()
         && request.resource.data.keys().hasOnly(['ajouteLe'])
         && request.resource.data.ajouteLe == request.time

@@ -7,6 +7,7 @@ import 'catalogue/acheter_page.dart';
 import 'catalogue/vetement.dart';
 import 'connexion/connexion_page.dart';
 import 'firebase_options.dart';
+import 'panier/panier_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -97,7 +98,8 @@ class _CatalogueConnecte extends StatefulWidget {
 }
 
 class _CatalogueConnecteState extends State<_CatalogueConnecte> {
-  late final _vetements = FirebaseFirestore.instance
+  late final _firestore = FirebaseFirestore.instance;
+  late final _vetements = _firestore
       .collection('vetements')
       .snapshots()
       .map(
@@ -106,16 +108,18 @@ class _CatalogueConnecteState extends State<_CatalogueConnecte> {
             Vetement.depuisDocument(document.id, document.data()),
         ],
       );
+  late final _panier = _firestore
+      .collection('users')
+      .doc(widget.uid)
+      .collection('panier');
+  late final _articlesDuPanier = _panier.snapshots().map(
+    (resultat) => [for (final document in resultat.docs) document.id],
+  );
 
   Future<bool> _ajouterAuPanier(Vetement vetement) {
-    final firestore = FirebaseFirestore.instance;
-    final article = firestore
-        .collection('users')
-        .doc(widget.uid)
-        .collection('panier')
-        .doc(vetement.id);
+    final article = _panier.doc(vetement.id);
 
-    return firestore.runTransaction((transaction) async {
+    return _firestore.runTransaction((transaction) async {
       final document = await transaction.get(article);
       if (document.exists) return false;
 
@@ -128,7 +132,9 @@ class _CatalogueConnecteState extends State<_CatalogueConnecte> {
   Widget build(BuildContext context) {
     return Accueil(
       vetements: _vetements,
+      articlesDuPanier: _articlesDuPanier,
       ajouterAuPanier: _ajouterAuPanier,
+      retirerDuPanier: (vetementId) => _panier.doc(vetementId).delete(),
       deconnecter: widget.deconnecter,
     );
   }
@@ -138,12 +144,16 @@ class Accueil extends StatefulWidget {
   const Accueil({
     super.key,
     required this.vetements,
+    required this.articlesDuPanier,
     required this.ajouterAuPanier,
+    required this.retirerDuPanier,
     this.deconnecter,
   });
 
   final Stream<List<Vetement>> vetements;
+  final Stream<List<String>> articlesDuPanier;
   final Future<bool> Function(Vetement) ajouterAuPanier;
+  final Future<void> Function(String) retirerDuPanier;
   final Future<void> Function()? deconnecter;
 
   @override
@@ -159,22 +169,29 @@ class _AccueilState extends State<Accueil> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(_titres[_onglet])),
-      body: IndexedStack(
-        index: _onglet,
-        sizing: StackFit.expand,
-        children: [
-          AcheterPage(
-            vetements: widget.vetements,
-            ajouterAuPanier: widget.ajouterAuPanier,
-          ),
-          const Center(child: Text('Le panier sera ajouté dans l’US4.')),
-          Center(
-            child: OutlinedButton(
-              onPressed: widget.deconnecter == null ? null : _deconnecter,
-              child: const Text('Se déconnecter'),
+      body: StreamBuilder<List<Vetement>>(
+        stream: widget.vetements,
+        builder: (context, catalogue) => IndexedStack(
+          index: _onglet,
+          sizing: StackFit.expand,
+          children: [
+            AcheterPage(
+              catalogue: catalogue,
+              ajouterAuPanier: widget.ajouterAuPanier,
             ),
-          ),
-        ],
+            PanierPage(
+              catalogue: catalogue,
+              articles: widget.articlesDuPanier,
+              retirer: widget.retirerDuPanier,
+            ),
+            Center(
+              child: OutlinedButton(
+                onPressed: widget.deconnecter == null ? null : _deconnecter,
+                child: const Text('Se déconnecter'),
+              ),
+            ),
+          ],
+        ),
       ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _onglet,

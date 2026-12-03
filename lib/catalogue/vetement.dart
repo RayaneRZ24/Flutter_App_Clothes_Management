@@ -44,14 +44,16 @@ class Vetement {
     );
   }
 
-  String get prixAffiche {
-    final decimales = prix % 1 == 0 ? 0 : 2;
-    return '${prix.toStringAsFixed(decimales).replaceFirst('.', ',')} DH';
-  }
+  String get prixAffiche => formaterPrix(prix);
 
   static String? _texte(Object? valeur) {
     if (valeur is! String) return null;
     final texte = valeur.trim();
     return texte.isEmpty ? null : texte;
   }
+}
+
+String formaterPrix(num prix) {
+  final decimales = prix % 1 == 0 ? 0 : 2;
+  return '${prix.toStringAsFixed(decimales).replaceFirst('.', ',')} DH';
 }
