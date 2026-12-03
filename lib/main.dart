@@ -8,6 +8,8 @@ import 'catalogue/vetement.dart';
 import 'connexion/connexion_page.dart';
 import 'firebase_options.dart';
 import 'panier/panier_page.dart';
+import 'profil/coordonnees_profil.dart';
+import 'profil/profil_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -75,7 +77,7 @@ class _SessionFirebaseState extends State<SessionFirebase> {
         }
         return _CatalogueConnecte(
           key: ValueKey(utilisateur.uid),
-          uid: utilisateur.uid,
+          utilisateur: utilisateur,
           deconnecter: widget.auth.signOut,
         );
       },
@@ -86,11 +88,11 @@ class _SessionFirebaseState extends State<SessionFirebase> {
 class _CatalogueConnecte extends StatefulWidget {
   const _CatalogueConnecte({
     super.key,
-    required this.uid,
+    required this.utilisateur,
     required this.deconnecter,
   });
 
-  final String uid;
+  final User utilisateur;
   final Future<void> Function() deconnecter;
 
   @override
@@ -108,10 +110,11 @@ class _CatalogueConnecteState extends State<_CatalogueConnecte> {
             Vetement.depuisDocument(document.id, document.data()),
         ],
       );
-  late final _panier = _firestore
+  late final _compte = _firestore
       .collection('users')
-      .doc(widget.uid)
-      .collection('panier');
+      .doc(widget.utilisateur.uid);
+  late final _panier = _compte.collection('panier');
+  late final _profil = _compte.collection('profil').doc('coordonnees');
   late final _articlesDuPanier = _panier.snapshots().map(
     (resultat) => [for (final document in resultat.docs) document.id],
   );
@@ -128,6 +131,18 @@ class _CatalogueConnecteState extends State<_CatalogueConnecte> {
     });
   }
 
+  Future<void> _changerMotDePasse(String nouveau, {String? actuel}) async {
+    final utilisateur = widget.utilisateur;
+    if (actuel != null) {
+      final email = utilisateur.email;
+      if (email == null) throw FirebaseAuthException(code: 'invalid-email');
+      await utilisateur.reauthenticateWithCredential(
+        EmailAuthProvider.credential(email: email, password: actuel),
+      );
+    }
+    await utilisateur.updatePassword(nouveau);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Accueil(
@@ -135,7 +150,14 @@ class _CatalogueConnecteState extends State<_CatalogueConnecte> {
       articlesDuPanier: _articlesDuPanier,
       ajouterAuPanier: _ajouterAuPanier,
       retirerDuPanier: (vetementId) => _panier.doc(vetementId).delete(),
-      deconnecter: widget.deconnecter,
+      profil: ProfilPage(
+        login: widget.utilisateur.email ?? '',
+        charger: () async =>
+            CoordonneesProfil.depuisDocument((await _profil.get()).data()),
+        enregistrer: (coordonnees) => _profil.set(coordonnees.versDocument()),
+        changerMotDePasse: _changerMotDePasse,
+        deconnecter: widget.deconnecter,
+      ),
     );
   }
 }
@@ -147,14 +169,14 @@ class Accueil extends StatefulWidget {
     required this.articlesDuPanier,
     required this.ajouterAuPanier,
     required this.retirerDuPanier,
-    this.deconnecter,
+    required this.profil,
   });
 
   final Stream<List<Vetement>> vetements;
   final Stream<List<String>> articlesDuPanier;
   final Future<bool> Function(Vetement) ajouterAuPanier;
   final Future<void> Function(String) retirerDuPanier;
-  final Future<void> Function()? deconnecter;
+  final Widget profil;
 
   @override
   State<Accueil> createState() => _AccueilState();
@@ -184,12 +206,7 @@ class _AccueilState extends State<Accueil> {
               articles: widget.articlesDuPanier,
               retirer: widget.retirerDuPanier,
             ),
-            Center(
-              child: OutlinedButton(
-                onPressed: widget.deconnecter == null ? null : _deconnecter,
-                child: const Text('Se déconnecter'),
-              ),
-            ),
+            widget.profil,
           ],
         ),
       ),
@@ -215,16 +232,5 @@ class _AccueilState extends State<Accueil> {
         ],
       ),
     );
-  }
-
-  Future<void> _deconnecter() async {
-    try {
-      await widget.deconnecter?.call();
-    } on FirebaseAuthException {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('La déconnexion a échoué. Réessaie.')),
-      );
-    }
   }
 }

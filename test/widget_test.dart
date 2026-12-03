@@ -21,6 +21,7 @@ void main() {
           articlesDuPanier: const Stream.empty(),
           ajouterAuPanier: (_) async => true,
           retirerDuPanier: (_) async {},
+          profil: const SizedBox.shrink(),
         ),
       ),
     );
@@ -91,6 +92,7 @@ void main() {
             };
           },
           retirerDuPanier: (_) async {},
+          profil: const SizedBox.shrink(),
         ),
       ),
     );
@@ -135,6 +137,7 @@ void main() {
           articlesDuPanier: const Stream.empty(),
           ajouterAuPanier: (_) async => true,
           retirerDuPanier: (_) async {},
+          profil: const SizedBox.shrink(),
         ),
       ),
     );
@@ -174,6 +177,7 @@ void main() {
           articlesDuPanier: const Stream.empty(),
           ajouterAuPanier: (_) async => true,
           retirerDuPanier: (_) async {},
+          profil: const SizedBox.shrink(),
         ),
       ),
     );
@@ -234,6 +238,7 @@ void main() {
               ids.remove(id);
               panier.add(List.of(ids));
             },
+            profil: const SizedBox.shrink(),
           ),
         ),
       );
