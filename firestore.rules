@@ -5,5 +5,17 @@ service cloud.firestore {
     match /vetements/{vetementId} {
       allow read: if request.auth != null;
     }
+
+    match /users/{uid}/panier/{vetementId} {
+      function estProprietaire() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+
+      allow read: if estProprietaire();
+      allow create: if estProprietaire()
+        && request.resource.data.keys().hasOnly(['ajouteLe'])
+        && request.resource.data.ajouteLe == request.time
+        && exists(/databases/$(database)/documents/vetements/$(vetementId));
+    }
   }
 }

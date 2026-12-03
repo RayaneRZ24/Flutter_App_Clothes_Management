@@ -4,9 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import 'vetement.dart';
 
 class AcheterPage extends StatelessWidget {
-  const AcheterPage({super.key, required this.vetements});
+  const AcheterPage({
+    super.key,
+    required this.vetements,
+    required this.ajouterAuPanier,
+  });
 
   final Stream<List<Vetement>> vetements;
+  final Future<bool> Function(Vetement) ajouterAuPanier;
 
   @override
   Widget build(BuildContext context) {
@@ -47,7 +52,10 @@ class AcheterPage extends StatelessWidget {
                   vetement: vetement,
                   ouvrir: () => Navigator.of(context).push<void>(
                     MaterialPageRoute(
-                      builder: (context) => _DetailVetement(vetement: vetement),
+                      builder: (context) => _DetailVetement(
+                        vetement: vetement,
+                        ajouterAuPanier: () => ajouterAuPanier(vetement),
+                      ),
                     ),
                   ),
                 );
@@ -114,13 +122,47 @@ class _CarteVetement extends StatelessWidget {
   }
 }
 
-class _DetailVetement extends StatelessWidget {
-  const _DetailVetement({required this.vetement});
+class _DetailVetement extends StatefulWidget {
+  const _DetailVetement({
+    required this.vetement,
+    required this.ajouterAuPanier,
+  });
 
   final Vetement vetement;
+  final Future<bool> Function() ajouterAuPanier;
+
+  @override
+  State<_DetailVetement> createState() => _DetailVetementState();
+}
+
+class _DetailVetementState extends State<_DetailVetement> {
+  bool _ajoutEnCours = false;
+
+  Future<void> _ajouterAuPanier() async {
+    if (_ajoutEnCours) return;
+    setState(() => _ajoutEnCours = true);
+
+    String message;
+    try {
+      final ajoute = await widget.ajouterAuPanier();
+      message = ajoute
+          ? 'Article ajouté au panier.'
+          : 'Cet article est déjà dans ton panier.';
+    } on FirebaseException {
+      message = 'Impossible d’ajouter cet article. Réessaie.';
+    } finally {
+      if (mounted) setState(() => _ajoutEnCours = false);
+    }
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
 
   @override
   Widget build(BuildContext context) {
+    final vetement = widget.vetement;
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Détail du vêtement')),
@@ -146,6 +188,29 @@ class _DetailVetement extends StatelessWidget {
               if (vetement.categorie != null)
                 Text('Catégorie : ${vetement.categorie}'),
               if (vetement.marque != null) Text('Marque : ${vetement.marque}'),
+            ],
+          ),
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: _ajoutEnCours ? null : _ajouterAuPanier,
+                icon: const Icon(Icons.add_shopping_cart),
+                label: Text(
+                  _ajoutEnCours ? 'Ajout en cours…' : 'Ajouter au panier',
+                ),
+              ),
+              OutlinedButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Retour'),
+              ),
             ],
           ),
         ),

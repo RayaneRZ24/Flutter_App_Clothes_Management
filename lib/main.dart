@@ -74,6 +74,7 @@ class _SessionFirebaseState extends State<SessionFirebase> {
         }
         return _CatalogueConnecte(
           key: ValueKey(utilisateur.uid),
+          uid: utilisateur.uid,
           deconnecter: widget.auth.signOut,
         );
       },
@@ -82,8 +83,13 @@ class _SessionFirebaseState extends State<SessionFirebase> {
 }
 
 class _CatalogueConnecte extends StatefulWidget {
-  const _CatalogueConnecte({super.key, required this.deconnecter});
+  const _CatalogueConnecte({
+    super.key,
+    required this.uid,
+    required this.deconnecter,
+  });
 
+  final String uid;
   final Future<void> Function() deconnecter;
 
   @override
@@ -101,16 +107,43 @@ class _CatalogueConnecteState extends State<_CatalogueConnecte> {
         ],
       );
 
+  Future<bool> _ajouterAuPanier(Vetement vetement) {
+    final firestore = FirebaseFirestore.instance;
+    final article = firestore
+        .collection('users')
+        .doc(widget.uid)
+        .collection('panier')
+        .doc(vetement.id);
+
+    return firestore.runTransaction((transaction) async {
+      final document = await transaction.get(article);
+      if (document.exists) return false;
+
+      transaction.set(article, {'ajouteLe': FieldValue.serverTimestamp()});
+      return true;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Accueil(vetements: _vetements, deconnecter: widget.deconnecter);
+    return Accueil(
+      vetements: _vetements,
+      ajouterAuPanier: _ajouterAuPanier,
+      deconnecter: widget.deconnecter,
+    );
   }
 }
 
 class Accueil extends StatefulWidget {
-  const Accueil({super.key, required this.vetements, this.deconnecter});
+  const Accueil({
+    super.key,
+    required this.vetements,
+    required this.ajouterAuPanier,
+    this.deconnecter,
+  });
 
   final Stream<List<Vetement>> vetements;
+  final Future<bool> Function(Vetement) ajouterAuPanier;
   final Future<void> Function()? deconnecter;
 
   @override
@@ -130,7 +163,10 @@ class _AccueilState extends State<Accueil> {
         index: _onglet,
         sizing: StackFit.expand,
         children: [
-          AcheterPage(vetements: widget.vetements),
+          AcheterPage(
+            vetements: widget.vetements,
+            ajouterAuPanier: widget.ajouterAuPanier,
+          ),
           const Center(child: Text('Le panier sera ajouté dans l’US4.')),
           Center(
             child: OutlinedButton(

@@ -15,7 +15,12 @@ void main() {
     addTearDown(catalogue.close);
 
     await tester.pumpWidget(
-      MyApp(accueil: Accueil(vetements: catalogue.stream)),
+      MyApp(
+        accueil: Accueil(
+          vetements: catalogue.stream,
+          ajouterAuPanier: (_) async => true,
+        ),
+      ),
     );
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
@@ -46,12 +51,72 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Détail du vêtement'), findsOneWidget);
     expect(tester.widget<Image>(find.byType(Image)).fit, BoxFit.contain);
+    await tester.scrollUntilVisible(find.text('Marque : Marque démo'), 100);
+    await tester.pumpAndSettle();
     expect(find.text('Catégorie : Haut'), findsOneWidget);
     expect(find.text('Marque : Marque démo'), findsOneWidget);
 
-    await tester.pageBack();
+    await tester.tap(find.text('Retour'));
     await tester.pumpAndSettle();
     expect(find.text('T-shirt blanc'), findsOneWidget);
+  });
+
+  testWidgets('La fiche confirme l’ajout et gère le doublon ou l’erreur', (
+    tester,
+  ) async {
+    const article = Vetement(
+      id: 'jean-1',
+      titre: 'Jean bleu',
+      taille: 'M',
+      prix: 249,
+    );
+    final premierAjout = Completer<bool>();
+    var tentatives = 0;
+    await tester.pumpWidget(
+      MyApp(
+        accueil: Accueil(
+          vetements: Stream.value([article]),
+          ajouterAuPanier: (vetement) async {
+            expect(vetement.id, article.id);
+            return switch (++tentatives) {
+              1 => await premierAjout.future,
+              2 => false,
+              _ => throw FirebaseException(
+                plugin: 'cloud_firestore',
+                code: 'unavailable',
+              ),
+            };
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Jean bleu'));
+    await tester.pumpAndSettle();
+
+    final ajouter = find.text('Ajouter au panier');
+    await tester.tap(ajouter);
+    await tester.pump();
+    final bouton = find.byWidgetPredicate((widget) => widget is FilledButton);
+    expect(find.text('Ajout en cours…'), findsOneWidget);
+    expect(tester.widget<FilledButton>(bouton).onPressed, isNull);
+
+    premierAjout.complete(true);
+    await tester.pumpAndSettle();
+    expect(find.text('Article ajouté au panier.'), findsOneWidget);
+
+    await tester.tap(ajouter);
+    await tester.pumpAndSettle();
+    expect(find.text('Cet article est déjà dans ton panier.'), findsOneWidget);
+
+    await tester.tap(ajouter);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Impossible d’ajouter cet article. Réessaie.'),
+      findsOneWidget,
+    );
+    expect(tester.widget<FilledButton>(bouton).onPressed, isNotNull);
+    expect(tentatives, 3);
   });
 
   testWidgets('Le catalogue distingue une liste vide et un accès refusé', (
@@ -60,7 +125,12 @@ void main() {
     final catalogue = StreamController<List<Vetement>>();
     addTearDown(catalogue.close);
     await tester.pumpWidget(
-      MyApp(accueil: Accueil(vetements: catalogue.stream)),
+      MyApp(
+        accueil: Accueil(
+          vetements: catalogue.stream,
+          ajouterAuPanier: (_) async => true,
+        ),
+      ),
     );
 
     catalogue.add([]);
@@ -92,7 +162,12 @@ void main() {
         ),
     ];
     await tester.pumpWidget(
-      MyApp(accueil: Accueil(vetements: Stream.value(articles))),
+      MyApp(
+        accueil: Accueil(
+          vetements: Stream.value(articles),
+          ajouterAuPanier: (_) async => true,
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 
