@@ -1,1 +1,17 @@
-{"flutter":{"platforms":{"dart":{"lib/firebase_options.dart":{"projectId":"monappfirebase-f04c1","configurations":{"web":"1:307998255904:web:eff9920ca3f0d481708545"}}}}}}
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "flutter": {
+    "platforms": {
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "monappfirebase-f04c1",
+          "configurations": {
+            "web": "1:307998255904:web:eff9920ca3f0d481708545"
+          }
+        }
+      }
+    }
+  }
+}
