@@ -1,9 +1,15 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'catalogue/acheter_page.dart';
+import 'catalogue/ajout_vetement_page.dart';
+import 'catalogue/classification_photo.dart';
 import 'catalogue/vetement.dart';
 import 'connexion/connexion_page.dart';
 import 'firebase_options.dart';
@@ -101,15 +107,13 @@ class _CatalogueConnecte extends StatefulWidget {
 
 class _CatalogueConnecteState extends State<_CatalogueConnecte> {
   late final _firestore = FirebaseFirestore.instance;
-  late final _vetements = _firestore
-      .collection('vetements')
-      .snapshots()
-      .map(
-        (resultat) => [
-          for (final document in resultat.docs)
-            Vetement.depuisDocument(document.id, document.data()),
-        ],
-      );
+  late final _catalogue = _firestore.collection('vetements');
+  late final _vetements = _catalogue.snapshots().map(
+    (resultat) => [
+      for (final document in resultat.docs)
+        Vetement.depuisDocument(document.id, document.data()),
+    ],
+  );
   late final _compte = _firestore
       .collection('users')
       .doc(widget.utilisateur.uid);
@@ -143,6 +147,59 @@ class _CatalogueConnecteState extends State<_CatalogueConnecte> {
     await utilisateur.updatePassword(nouveau);
   }
 
+  Future<Uint8List?> _choisirPhoto() async {
+    final fichier = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 900,
+      maxHeight: 900,
+      imageQuality: 77,
+    );
+    if (fichier == null) return null;
+    if (await fichier.length() > NouveauVetement.tailleMaxPhoto) {
+      throw const FormatException('Choisis une photo plus légère.');
+    }
+
+    final photo = await fichier.readAsBytes();
+    final codec = await ui.instantiateImageCodec(photo);
+    try {
+      final image = await codec.getNextFrame();
+      image.image.dispose();
+    } finally {
+      codec.dispose();
+    }
+    return photo;
+  }
+
+  Future<void> _ouvrirAjoutVetement() async {
+    final document = _catalogue.doc();
+    final uid = widget.utilisateur.uid;
+    final enregistre = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (context) => AjoutVetementPage(
+          choisirPhoto: _choisirPhoto,
+          classerPhoto: classerPhoto,
+          enregistrer: (vetement) =>
+              _firestore.runTransaction((transaction) async {
+                if ((await transaction.get(document)).exists) return;
+                transaction.set(document, {
+                  'titre': vetement.titre,
+                  'taille': vetement.taille,
+                  'marque': vetement.marque,
+                  'prix': vetement.prix,
+                  'categorie': vetement.categorie,
+                  'imageBytes': Blob(vetement.photo),
+                  'auteurUid': uid,
+                });
+              }),
+        ),
+      ),
+    );
+    if (!mounted || enregistre != true) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Vêtement ajouté au catalogue.')),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Accueil(
@@ -157,6 +214,7 @@ class _CatalogueConnecteState extends State<_CatalogueConnecte> {
         enregistrer: (coordonnees) => _profil.set(coordonnees.versDocument()),
         changerMotDePasse: _changerMotDePasse,
         deconnecter: widget.deconnecter,
+        ouvrirAjoutVetement: _ouvrirAjoutVetement,
       ),
     );
   }

@@ -8,6 +8,26 @@ service cloud.firestore {
 
     match /vetements/{vetementId} {
       allow read: if request.auth != null;
+      allow create: if estProprietaire(request.resource.data.auteurUid)
+        && request.resource.data.keys().hasOnly([
+          'titre', 'taille', 'marque', 'prix', 'categorie', 'imageBytes', 'auteurUid'
+        ])
+        && request.resource.data.titre is string
+        && request.resource.data.titre.size() > 0
+        && request.resource.data.titre.size() <= 80
+        && request.resource.data.taille is string
+        && request.resource.data.taille.size() > 0
+        && request.resource.data.taille.size() <= 20
+        && request.resource.data.marque is string
+        && request.resource.data.marque.size() > 0
+        && request.resource.data.marque.size() <= 60
+        && request.resource.data.prix is int
+        && request.resource.data.prix >= 0
+        && request.resource.data.prix <= 9999999
+        && request.resource.data.categorie in ['Pantalon', 'Short', 'Haut']
+        && request.resource.data.imageBytes is bytes
+        && request.resource.data.imageBytes.size() > 0
+        && request.resource.data.imageBytes.size() <= 350000;
     }
 
     match /users/{uid}/profil/coordonnees {

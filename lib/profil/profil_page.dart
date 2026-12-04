@@ -12,6 +12,7 @@ class ProfilPage extends StatefulWidget {
     required this.enregistrer,
     required this.changerMotDePasse,
     required this.deconnecter,
+    this.ouvrirAjoutVetement,
   });
 
   final String login;
@@ -20,6 +21,7 @@ class ProfilPage extends StatefulWidget {
   final Future<void> Function(String nouveau, {String? actuel})
   changerMotDePasse;
   final Future<void> Function() deconnecter;
+  final VoidCallback? ouvrirAjoutVetement;
 
   @override
   State<ProfilPage> createState() => _ProfilPageState();
@@ -223,6 +225,14 @@ class _ProfilPageState extends State<ProfilPage> {
               },
             ),
             const SizedBox(height: 20),
+            if (widget.ouvrirAjoutVetement != null) ...[
+              OutlinedButton.icon(
+                onPressed: _actionEnCours ? null : widget.ouvrirAjoutVetement,
+                icon: const Icon(Icons.add),
+                label: const Text('Ajouter un vêtement'),
+              ),
+              const SizedBox(height: 12),
+            ],
             OutlinedButton(
               onPressed: _actionEnCours ? null : _deconnecter,
               child: const Text('Se déconnecter'),

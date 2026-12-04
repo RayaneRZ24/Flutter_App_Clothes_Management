@@ -30,20 +30,26 @@ class PhotoVetement extends StatelessWidget {
           )
         : imageParDefaut;
     final asset = vetement.imageAsset;
+    final bytes = vetement.imageBytes;
+    final photo = switch ((bytes, asset)) {
+      (final bytes?, _) => Image.memory(
+        bytes,
+        fit: ajustement,
+        excludeFromSemantics: true,
+        errorBuilder: (context, error, stackTrace) => photoDistante,
+      ),
+      (_, final asset?) => Image.asset(
+        asset,
+        fit: ajustement,
+        excludeFromSemantics: true,
+        errorBuilder: (context, error, stackTrace) => photoDistante,
+      ),
+      _ => photoDistante,
+    };
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
-      child: ColoredBox(
-        color: const Color(0xFFEDE5D9),
-        child: asset == null
-            ? photoDistante
-            : Image.asset(
-                asset,
-                fit: ajustement,
-                excludeFromSemantics: true,
-                errorBuilder: (context, error, stackTrace) => photoDistante,
-              ),
-      ),
+      child: ColoredBox(color: const Color(0xFFEDE5D9), child: photo),
     );
   }
 }

@@ -1,3 +1,7 @@
+import 'dart:typed_data';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 class Vetement {
   const Vetement({
     required this.id,
@@ -8,6 +12,7 @@ class Vetement {
     this.marque,
     this.imageUrl,
     this.imageAsset,
+    this.imageBytes,
   });
 
   final String id;
@@ -18,6 +23,7 @@ class Vetement {
   final String? marque;
   final String? imageUrl;
   final String? imageAsset;
+  final Uint8List? imageBytes;
 
   factory Vetement.depuisDocument(String id, Map<String, dynamic> donnees) {
     final titre = _texte(donnees['titre']);
@@ -41,6 +47,10 @@ class Vetement {
       marque: _texte(donnees['marque']),
       imageUrl: _texte(donnees['imageUrl']),
       imageAsset: _texte(donnees['imageAsset']),
+      imageBytes: switch (donnees['imageBytes']) {
+        Blob(:final bytes) when bytes.isNotEmpty => bytes,
+        _ => null,
+      },
     );
   }
 
