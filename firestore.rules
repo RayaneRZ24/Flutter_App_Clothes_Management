@@ -42,13 +42,33 @@ service cloud.firestore {
         && request.resource.data.ville is string;
     }
 
-    match /users/{uid}/panier/{vetementId} {
+    match /users/{uid}/panier/{ligneId} {
+      function quantiteValide() {
+        return request.resource.data.quantite is int
+          && request.resource.data.quantite >= 1
+          && request.resource.data.quantite <= 99;
+      }
+
+      function ligneAvecTaille() {
+        let article = request.resource.data;
+        return article.keys().hasOnly(['vetementId', 'taille', 'quantite', 'ajouteLe'])
+          && article.vetementId is string
+          && article.taille in ['S', 'M', 'L', 'XL']
+          && ligneId == article.vetementId + '~' + article.taille
+          && quantiteValide()
+          && exists(/databases/$(database)/documents/vetements/$(article.vetementId));
+      }
+
       allow read: if estProprietaire(uid);
       allow delete: if estProprietaire(uid);
       allow create: if estProprietaire(uid)
-        && request.resource.data.keys().hasOnly(['ajouteLe'])
         && request.resource.data.ajouteLe == request.time
-        && exists(/databases/$(database)/documents/vetements/$(vetementId));
+        && ((request.resource.data.keys().hasOnly(['ajouteLe'])
+            && exists(/databases/$(database)/documents/vetements/$(ligneId)))
+          || ligneAvecTaille());
+      allow update: if estProprietaire(uid)
+        && ligneAvecTaille()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['quantite']);
     }
   }
 }

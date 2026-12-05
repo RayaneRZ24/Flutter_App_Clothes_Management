@@ -1,6 +1,7 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../panier/ligne_panier.dart';
 import 'photo_vetement.dart';
 import 'vetement.dart';
 
@@ -12,7 +13,7 @@ class AcheterPage extends StatelessWidget {
   });
 
   final AsyncSnapshot<List<Vetement>> catalogue;
-  final Future<bool> Function(Vetement) ajouterAuPanier;
+  final Future<bool> Function(Vetement, String, int) ajouterAuPanier;
 
   @override
   Widget build(BuildContext context) {
@@ -52,7 +53,8 @@ class AcheterPage extends StatelessWidget {
                 MaterialPageRoute(
                   builder: (context) => _DetailVetement(
                     vetement: vetement,
-                    ajouterAuPanier: () => ajouterAuPanier(vetement),
+                    ajouterAuPanier: (taille, quantite) =>
+                        ajouterAuPanier(vetement, taille, quantite),
                   ),
                 ),
               ),
@@ -125,13 +127,17 @@ class _DetailVetement extends StatefulWidget {
   });
 
   final Vetement vetement;
-  final Future<bool> Function() ajouterAuPanier;
+  final Future<bool> Function(String, int) ajouterAuPanier;
 
   @override
   State<_DetailVetement> createState() => _DetailVetementState();
 }
 
 class _DetailVetementState extends State<_DetailVetement> {
+  late String _taille = LignePanier.tailles.contains(widget.vetement.taille)
+      ? widget.vetement.taille
+      : 'M';
+  int _quantite = 1;
   bool _ajoutEnCours = false;
 
   Future<void> _ajouterAuPanier() async {
@@ -140,10 +146,10 @@ class _DetailVetementState extends State<_DetailVetement> {
 
     String message;
     try {
-      final ajoute = await widget.ajouterAuPanier();
+      final ajoute = await widget.ajouterAuPanier(_taille, _quantite);
       message = ajoute
           ? 'Article ajouté au panier.'
-          : 'Cet article est déjà dans ton panier.';
+          : 'La quantité maximale pour cette taille est atteinte.';
     } on FirebaseException {
       message = 'Impossible d’ajouter cet article. Réessaie.';
     } finally {
@@ -180,10 +186,53 @@ class _DetailVetementState extends State<_DetailVetement> {
               Text(vetement.titre, style: theme.textTheme.headlineSmall),
               Text(vetement.prixAffiche, style: theme.textTheme.titleMedium),
               const SizedBox(height: 12),
-              Text('Taille : ${vetement.taille}'),
               if (vetement.categorie != null)
                 Text('Catégorie : ${vetement.categorie}'),
               if (vetement.marque != null) Text('Marque : ${vetement.marque}'),
+              const SizedBox(height: 16),
+              const Text('Taille'),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final taille in LignePanier.tailles)
+                    ChoiceChip(
+                      label: Text(taille),
+                      selected: _taille == taille,
+                      onSelected: _ajoutEnCours
+                          ? null
+                          : (_) => setState(() => _taille = taille),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              const Text('Quantité'),
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Diminuer la quantité',
+                    onPressed: _ajoutEnCours || _quantite == 1
+                        ? null
+                        : () => setState(() => _quantite--),
+                    icon: const Icon(Icons.remove),
+                  ),
+                  SizedBox(
+                    width: 36,
+                    child: Text('$_quantite', textAlign: TextAlign.center),
+                  ),
+                  IconButton(
+                    tooltip: 'Augmenter la quantité',
+                    onPressed:
+                        _ajoutEnCours || _quantite == LignePanier.quantiteMax
+                        ? null
+                        : () => setState(() => _quantite++),
+                    icon: const Icon(Icons.add),
+                  ),
+                ],
+              ),
+              Text(
+                'Sous-total : ${formaterPrix(vetement.prix * _quantite)}',
+                style: theme.textTheme.titleSmall,
+              ),
             ],
           ),
         ),

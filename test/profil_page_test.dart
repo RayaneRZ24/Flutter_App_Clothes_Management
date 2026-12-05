@@ -20,7 +20,7 @@ void main() {
       accueil: Accueil(
         vetements: const Stream.empty(),
         articlesDuPanier: const Stream.empty(),
-        ajouterAuPanier: (_) async => true,
+        ajouterAuPanier: (_, _, _) async => true,
         retirerDuPanier: (_) async {},
         profil: ProfilPage(
           login: 'test@example.com',

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../catalogue/photo_vetement.dart';
 import '../catalogue/vetement.dart';
+import 'ligne_panier.dart';
 
 class PanierPage extends StatefulWidget {
   const PanierPage({
@@ -13,7 +14,7 @@ class PanierPage extends StatefulWidget {
   });
 
   final AsyncSnapshot<List<Vetement>> catalogue;
-  final Stream<List<String>> articles;
+  final Stream<List<LignePanier>> articles;
   final Future<void> Function(String) retirer;
 
   @override
@@ -44,7 +45,7 @@ class _PanierPageState extends State<PanierPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return StreamBuilder<List<String>>(
+    return StreamBuilder<List<LignePanier>>(
       stream: widget.articles,
       builder: (context, panier) {
         if (panier.hasError) {
@@ -59,9 +60,9 @@ class _PanierPageState extends State<PanierPage> {
           return const Center(child: CircularProgressIndicator());
         }
 
-        final ids = panier.data ?? const <String>[];
+        final lignes = panier.data ?? const <LignePanier>[];
         final catalogue = widget.catalogue;
-        if (ids.isNotEmpty) {
+        if (lignes.isNotEmpty) {
           if (catalogue.hasError) {
             return const Center(
               child: Text('Impossible de charger les vêtements du panier.'),
@@ -76,9 +77,11 @@ class _PanierPageState extends State<PanierPage> {
           for (final vetement in catalogue.data ?? const <Vetement>[])
             vetement.id: vetement,
         };
-        final total = ids.fold<num>(
+        final total = lignes.fold<num>(
           0,
-          (somme, id) => somme + (vetementsParId[id]?.prix ?? 0),
+          (somme, ligne) =>
+              somme +
+              (vetementsParId[ligne.vetementId]?.prix ?? 0) * ligne.quantite,
         );
 
         return Center(
@@ -88,20 +91,21 @@ class _PanierPageState extends State<PanierPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(
-                  child: ids.isEmpty
+                  child: lignes.isEmpty
                       ? const Center(child: Text('Ton panier est vide.'))
                       : ListView.builder(
                           padding: const EdgeInsets.all(16),
-                          itemCount: ids.length,
+                          itemCount: lignes.length,
                           itemBuilder: (context, index) {
-                            final id = ids[index];
-                            final vetement = vetementsParId[id];
+                            final ligne = lignes[index];
+                            final vetement = vetementsParId[ligne.vetementId];
                             return _ArticlePanier(
-                              key: ValueKey(id),
+                              key: ValueKey(ligne.id),
+                              ligne: ligne,
                               vetement: vetement,
-                              retirer: _retraitsEnCours.contains(id)
+                              retirer: _retraitsEnCours.contains(ligne.id)
                                   ? null
-                                  : () => _retirer(id),
+                                  : () => _retirer(ligne.id),
                             );
                           },
                         ),
@@ -136,10 +140,12 @@ class _PanierPageState extends State<PanierPage> {
 class _ArticlePanier extends StatelessWidget {
   const _ArticlePanier({
     super.key,
+    required this.ligne,
     required this.vetement,
     required this.retirer,
   });
 
+  final LignePanier ligne;
   final Vetement? vetement;
   final VoidCallback? retirer;
 
@@ -169,8 +175,9 @@ class _ArticlePanier extends StatelessWidget {
                     style: theme.textTheme.titleMedium,
                   ),
                   if (article != null) ...[
-                    Text('Taille ${article.taille}'),
-                    Text(article.prixAffiche),
+                    Text('Taille ${ligne.taille ?? article.taille}'),
+                    Text('Quantité ${ligne.quantite}'),
+                    Text(formaterPrix(article.prix * ligne.quantite)),
                   ],
                 ],
               ),
@@ -179,7 +186,7 @@ class _ArticlePanier extends StatelessWidget {
               onPressed: retirer,
               tooltip: article == null
                   ? 'Retirer le vêtement indisponible'
-                  : 'Retirer ${article.titre}',
+                  : 'Retirer ${article.titre}${ligne.taille == null ? '' : ', taille ${ligne.taille}'}',
               icon: const Icon(Icons.close),
             ),
           ],

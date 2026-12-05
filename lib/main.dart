@@ -13,6 +13,7 @@ import 'catalogue/classification_photo.dart';
 import 'catalogue/vetement.dart';
 import 'connexion/connexion_page.dart';
 import 'firebase_options.dart';
+import 'panier/ligne_panier.dart';
 import 'panier/panier_page.dart';
 import 'profil/coordonnees_profil.dart';
 import 'profil/profil_page.dart';
@@ -36,6 +37,7 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
+        scaffoldBackgroundColor: const Color(0xFFEFE8DA),
       ),
       home: accueil,
     );
@@ -120,17 +122,43 @@ class _CatalogueConnecteState extends State<_CatalogueConnecte> {
   late final _panier = _compte.collection('panier');
   late final _profil = _compte.collection('profil').doc('coordonnees');
   late final _articlesDuPanier = _panier.snapshots().map(
-    (resultat) => [for (final document in resultat.docs) document.id],
+    (resultat) => [
+      for (final document in resultat.docs)
+        LignePanier.depuisDocument(document.id, document.data()),
+    ],
   );
 
-  Future<bool> _ajouterAuPanier(Vetement vetement) {
-    final article = _panier.doc(vetement.id);
+  Future<bool> _ajouterAuPanier(
+    Vetement vetement,
+    String taille,
+    int quantite,
+  ) {
+    final article = _panier.doc('${vetement.id}~$taille');
+    final ancienneLigne = _panier.doc(vetement.id);
 
     return _firestore.runTransaction((transaction) async {
       final document = await transaction.get(article);
-      if (document.exists) return false;
+      final ancienDocument = vetement.taille == taille
+          ? await transaction.get(ancienneLigne)
+          : null;
+      final ancienneQuantite = ancienDocument?.exists == true ? 1 : 0;
+      final total =
+          (document.data()?['quantite'] as int? ?? 0) +
+          ancienneQuantite +
+          quantite;
+      if (total > LignePanier.quantiteMax) return false;
 
-      transaction.set(article, {'ajouteLe': FieldValue.serverTimestamp()});
+      if (document.exists) {
+        transaction.update(article, {'quantite': total});
+      } else {
+        transaction.set(article, {
+          'vetementId': vetement.id,
+          'taille': taille,
+          'quantite': total,
+          'ajouteLe': FieldValue.serverTimestamp(),
+        });
+      }
+      if (ancienneQuantite > 0) transaction.delete(ancienneLigne);
       return true;
     });
   }
@@ -231,8 +259,8 @@ class Accueil extends StatefulWidget {
   });
 
   final Stream<List<Vetement>> vetements;
-  final Stream<List<String>> articlesDuPanier;
-  final Future<bool> Function(Vetement) ajouterAuPanier;
+  final Stream<List<LignePanier>> articlesDuPanier;
+  final Future<bool> Function(Vetement, String, int) ajouterAuPanier;
   final Future<void> Function(String) retirerDuPanier;
   final Widget profil;
 

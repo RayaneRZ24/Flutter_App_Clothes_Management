@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tp2_vetements/catalogue/vetement.dart';
 import 'package:tp2_vetements/connexion/connexion_page.dart';
 import 'package:tp2_vetements/main.dart';
+import 'package:tp2_vetements/panier/ligne_panier.dart';
 
 void main() {
   testWidgets('Le catalogue affiche les vêtements et ouvre leur détail', (
@@ -19,7 +20,7 @@ void main() {
         accueil: Accueil(
           vetements: catalogue.stream,
           articlesDuPanier: const Stream.empty(),
-          ajouterAuPanier: (_) async => true,
+          ajouterAuPanier: (_, _, _) async => true,
           retirerDuPanier: (_) async {},
           profil: const SizedBox.shrink(),
         ),
@@ -64,7 +65,7 @@ void main() {
     expect(find.text('T-shirt blanc'), findsOneWidget);
   });
 
-  testWidgets('La fiche confirme l’ajout et gère le doublon ou l’erreur', (
+  testWidgets('La fiche transmet la taille et la quantité et gère un refus', (
     tester,
   ) async {
     const article = Vetement(
@@ -80,8 +81,10 @@ void main() {
         accueil: Accueil(
           vetements: Stream.value([article]),
           articlesDuPanier: const Stream.empty(),
-          ajouterAuPanier: (vetement) async {
+          ajouterAuPanier: (vetement, taille, quantite) async {
             expect(vetement.id, article.id);
+            expect(taille, 'XL');
+            expect(quantite, 2);
             return switch (++tentatives) {
               1 => await premierAjout.future,
               2 => false,
@@ -100,6 +103,18 @@ void main() {
     await tester.tap(find.text('Jean bleu'));
     await tester.pumpAndSettle();
 
+    final defilement = find.byType(Scrollable).first;
+    final tailleXL = find.text('XL');
+    await tester.scrollUntilVisible(tailleXL, 160, scrollable: defilement);
+    await tester.ensureVisible(tailleXL);
+    await tester.tap(tailleXL);
+    final augmenter = find.byTooltip('Augmenter la quantité');
+    await tester.scrollUntilVisible(augmenter, 140, scrollable: defilement);
+    await tester.ensureVisible(augmenter);
+    await tester.tap(augmenter);
+    await tester.pumpAndSettle();
+    expect(find.text('Sous-total : 498 DH'), findsOneWidget);
+
     final ajouter = find.text('Ajouter au panier');
     await tester.tap(ajouter);
     await tester.pump();
@@ -113,7 +128,10 @@ void main() {
 
     await tester.tap(ajouter);
     await tester.pumpAndSettle();
-    expect(find.text('Cet article est déjà dans ton panier.'), findsOneWidget);
+    expect(
+      find.text('La quantité maximale pour cette taille est atteinte.'),
+      findsOneWidget,
+    );
 
     await tester.tap(ajouter);
     await tester.pumpAndSettle();
@@ -135,7 +153,7 @@ void main() {
         accueil: Accueil(
           vetements: catalogue.stream,
           articlesDuPanier: const Stream.empty(),
-          ajouterAuPanier: (_) async => true,
+          ajouterAuPanier: (_, _, _) async => true,
           retirerDuPanier: (_) async {},
           profil: const SizedBox.shrink(),
         ),
@@ -175,7 +193,7 @@ void main() {
         accueil: Accueil(
           vetements: Stream.value(articles),
           articlesDuPanier: const Stream.empty(),
-          ajouterAuPanier: (_) async => true,
+          ajouterAuPanier: (_, _, _) async => true,
           retirerDuPanier: (_) async {},
           profil: const SizedBox.shrink(),
         ),
@@ -220,9 +238,17 @@ void main() {
           imageAsset: 'assets/catalogue/tshirt-blanc.jpg',
         ),
       ];
-      final panier = StreamController<List<String>>();
+      final panier = StreamController<List<LignePanier>>();
       addTearDown(panier.close);
-      final ids = articles.map((article) => article.id).toList();
+      final lignes = [
+        const LignePanier(
+          id: 'jean~XL',
+          vetementId: 'jean',
+          taille: 'XL',
+          quantite: 2,
+        ),
+        LignePanier.depuisDocument('tshirt', {}),
+      ];
       final demandes = <String>[];
       final premierRetrait = Completer<void>();
 
@@ -231,25 +257,26 @@ void main() {
           accueil: Accueil(
             vetements: Stream.value(articles),
             articlesDuPanier: panier.stream,
-            ajouterAuPanier: (_) async => true,
+            ajouterAuPanier: (_, _, _) async => true,
             retirerDuPanier: (id) async {
               demandes.add(id);
               if (demandes.length == 1) await premierRetrait.future;
-              ids.remove(id);
-              panier.add(List.of(ids));
+              lignes.removeWhere((ligne) => ligne.id == id);
+              panier.add(List.of(lignes));
             },
             profil: const SizedBox.shrink(),
           ),
         ),
       );
-      panier.add(List.of(ids));
+      panier.add(List.of(lignes));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Panier'));
       await tester.pumpAndSettle();
 
       expect(find.text('Jean bleu'), findsOneWidget);
-      expect(find.text('Taille M'), findsOneWidget);
-      expect(find.text('249,75 DH'), findsOneWidget);
+      expect(find.text('Taille XL'), findsOneWidget);
+      expect(find.text('Quantité 2'), findsOneWidget);
+      expect(find.text('499,50 DH'), findsOneWidget);
       expect(find.text('T-shirt blanc'), findsOneWidget);
       expect(find.text('Taille S'), findsOneWidget);
       expect(
@@ -257,16 +284,17 @@ void main() {
         const AssetImage('assets/catalogue/tshirt-blanc.jpg'),
       );
       expect(find.text('Total général'), findsOneWidget);
-      expect(find.text('379,25 DH'), findsOneWidget);
+      expect(find.text('629 DH'), findsOneWidget);
 
       final retirerJean = find.byWidgetPredicate(
         (widget) =>
-            widget is IconButton && widget.tooltip == 'Retirer Jean bleu',
+            widget is IconButton &&
+            widget.tooltip == 'Retirer Jean bleu, taille XL',
       );
       await tester.tap(retirerJean);
       await tester.pump();
       expect(tester.widget<IconButton>(retirerJean).onPressed, isNull);
-      expect(find.text('379,25 DH'), findsOneWidget);
+      expect(find.text('629 DH'), findsOneWidget);
 
       premierRetrait.completeError(
         FirebaseException(plugin: 'cloud_firestore', code: 'unavailable'),
@@ -281,12 +309,12 @@ void main() {
       await tester.tap(retirerJean);
       await tester.pumpAndSettle();
       expect(find.text('Jean bleu'), findsNothing);
-      expect(find.text('379,25 DH'), findsNothing);
+      expect(find.text('629 DH'), findsNothing);
       expect(find.text('129,50 DH'), findsNWidgets(2));
 
       await tester.tap(find.byTooltip('Retirer T-shirt blanc'));
       await tester.pumpAndSettle();
-      expect(demandes, ['jean', 'jean', 'tshirt']);
+      expect(demandes, ['jean~XL', 'jean~XL', 'tshirt']);
       expect(find.text('Ton panier est vide.'), findsOneWidget);
       expect(find.text('0 DH'), findsOneWidget);
     },
