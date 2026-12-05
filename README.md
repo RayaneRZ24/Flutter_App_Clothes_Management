@@ -19,7 +19,7 @@ La configuration Firebase est déjà incluse dans le projet. La connexion Intern
 
 ## Comptes de test
 
-Les identifiants des deux comptes sont fournis dans la copie du README jointe au mail de rendu.
+Les identifiants des deux comptes de test figurent dans le mail de rendu.
 
 ## Fonctionnalités réalisées
 
